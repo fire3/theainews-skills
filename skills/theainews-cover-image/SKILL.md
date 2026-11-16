@@ -11,14 +11,17 @@ description: 为 The AI News 文章直接生成整张封面图：用chromebot出
 1. 读取文章。
 2. 写出完整生成提示词（风格规范 + 逐字文本 + 版式 + 约束）, 提示词避免出现跟生成图片无关的内容。
 3. 用 chromebot（默认 doubao）出图。
-4. 用 RapidOCR 校验文字；出错就改提示词重新生成。
+4. 校验文字：模型有 vision 能力时直接目视检查；无 vision 才用 RapidOCR。出错就改提示词重新生成。
 5. 输出到 `public/covers/<slug>.jpg` 并接入文章 frontmatter。
 
 ## 前置依赖
 
 - chromebot（默认使用 `--engine doubao`）
 - 打开 CDP 模式的 chrome 浏览器（默认 CDP 端口 localhost:9222）
-- OCR：RapidOCR（`rapidocr-onnxruntime`），配合 `opencv-python-headless`（`cv2`）做图片读取与文字识别。
+- 文字校验按模型能力二选一：
+  - 模型有 vision 能力：直接目视检查即可，无需任何 OCR 依赖。
+  - 模型无 vision 能力：用 RapidOCR（`rapidocr-onnxruntime`）配合
+    `opencv-python-headless`（`cv2`）做图片读取与文字识别（补充手段）。
 
 ### CDP 探测（严格规定）
 
@@ -105,14 +108,17 @@ description: 为 The AI News 文章直接生成整张封面图：用chromebot出
 ### 5. 生成整张封面（chromebot，默认 doubao）
 
 - 用 `chromebot image --engine doubao --prompt "..." --out public/covers --name <slug>` 生成；失败重试一次。
-- 若 OCR/目视发现文字错误：写新的提示词文件（如 `cover-<slug>-v2.md`）、
+- 若目视或 OCR 发现文字错误：写新的提示词文件（如 `cover-<slug>-v2.md`）、
   输出到新路径重新生成；**禁止**在位图上叠字或覆盖修正。
 
 ### 6. 校验
 
-- 用 RapidOCR（`rapidocr-onnxruntime` + `opencv-python-headless`/`cv2`）编写脚本
-  逐条核对图内文字：每个引号内的字符串必须逐字正确，
-  图形（图标、装饰、卡片）上不能有多余文字。
+- 校验方式取决于模型自身能力：**有 vision 就目视，OCR 只是无视觉模型的补充**。
+  - **有 vision 能力（默认）**：直接目视检查生成的图片，逐条核对图内文字——
+    每个引号内的字符串必须逐字正确，图形（图标、装饰、卡片）上不能有
+    多余文字。
+  - **无 vision 能力**：用 RapidOCR（`rapidocr-onnxruntime` +
+    `opencv-python-headless`/`cv2`）编写脚本逐条核对图内文字。
 - RapidOCR 识别部分大字会有问题，大字一般不会出错。
 
 ### 7. 接入站点
