@@ -1,36 +1,31 @@
 ---
 name: theainews-cover-image
-description: 为 The AI News 文章直接生成整张封面图：用chromebot出图，背景与标题文字全部由模型渲染。风格与版式各自按文章栏目、最近历史轮换，避免封面千篇一律。Use when the user asks to create/generate/make a cover image for a The AI News article, regenerate or batch article covers, or design cover backgrounds.
+description: 为 The AI News 文章直接生成整张封面图：优先用 mmx 命令行工具（MiniMax-H3-Image）出图，背景与标题文字全部由模型渲染。风格与版式各自按文章栏目、最近历史轮换，避免封面千篇一律。Use when the user asks to create/generate/make a cover image for a The AI News article, regenerate or batch article covers, or design cover backgrounds.
 ---
 
 # The AI News Cover Image
 
-一次出图的封面流水线：利用chromebot工具渲染完整封面——
+一次出图的封面流水线：优先利用 mmx 的 MiniMax-H3-Image 模型渲染完整封面——
 背景、标题、副标题与可选统计卡片全部由模型直接生成。
 
 1. 读取文章。
 2. 写出完整生成提示词（风格规范 + 逐字文本 + 版式 + 约束）, 提示词避免出现跟生成图片无关的内容。
-3. 用 chromebot（默认 doubao）出图。
+3. 用 `mmx image generate`（默认 `MiniMax-H3-Image`）出图。
 4. 校验文字：模型有 vision 能力时直接目视检查；无 vision 才用 RapidOCR。出错就改提示词重新生成。
 5. 输出到 `public/covers/<slug>.jpg` 并接入文章 frontmatter。
 
 ## 前置依赖
 
-- chromebot（默认使用 `--engine doubao`）
-- 打开 CDP 模式的 chrome 浏览器（默认 CDP 端口 localhost:9222）
+- mmx CLI（`npm install -g mmx-cli`），并已完成认证：
+  `mmx auth status` 应显示可用的 API key。
+- 图像生成使用 `MiniMax-H3-Image`，支持直接输出 16:9 中文封面与 2560×1440 JPEG。
 - 文字校验按模型能力二选一：
   - 模型有 vision 能力：直接目视检查即可，无需任何 OCR 依赖。
   - 模型无 vision 能力：用 RapidOCR（`rapidocr-onnxruntime`）配合
     `opencv-python-headless`（`cv2`）做图片读取与文字识别（补充手段）。
 
-### CDP 探测（严格规定）
-
-- 开始生成前，先探测 `localhost:9222`（如 `curl http://localhost:9222/json/version`）
-  确认 CDP 服务可用。
-- **若探测失败：必须停下，明确提醒用户先启动 CDP 模式的 chrome 浏览器**（例如
-  `chrome --remote-debugging-port=9222`），等待用户确认后再继续。
-- **严禁**使用 Playwright、chromedriver 或任何脚本自行拉起/托管 CDP 服务；
-  chromebot 只能连接用户已启动的浏览器，不得代为启动。
+若 `mmx` 未安装或 `mmx auth status` 不可用，先停下并请用户完成安装/认证，
+不要擅自改用其他绘图后端。
 
 ## 工作流
 
@@ -47,7 +42,7 @@ description: 为 The AI News 文章直接生成整张封面图：用chromebot出
 - 风格确定后，再按 `references/style-system.md`「版式池」选择一套构图骨架。
 - **严禁连续两张封面使用同一版式**；不要默认回落到「底部三张统计卡片」。
 - 最近 3 张封面中，风格与版式都要各自错开（连同强调色一起轮换）。
-- 以上选型过程只在内部完成，**不要写进发给 chromebot 的提示词**（见「提示词纯净性」）。
+- 以上选型过程只在内部完成，**不要写进发给 mmx 的提示词**（见「提示词纯净性」）。
 
 ### 3. 设计图内文字
 
@@ -73,7 +68,7 @@ description: 为 The AI News 文章直接生成整张封面图：用chromebot出
 
 #### 提示词纯净性（必须遵守）
 
-发给 chromebot 的提示词只能描述**画面本身**，并且**必须以「生成图片：」
+发给 mmx 的提示词只能描述**画面本身**，并且**必须以「生成图片：」
 开头**，第一句就明确要求生成一张 16:9 文章封面图，而不是先写风格标题或说明。
 以下内容属于「选型/编辑过程」，
 一律留在你的思考或工作笔记里，**不得出现在提示词中**：
@@ -105,9 +100,22 @@ description: 为 The AI News 文章直接生成整张封面图：用chromebot出
 生成图片：一张 16:9 的文章封面。浅色杂志编辑风：纯白底、浅灰面板……
 ```
 
-### 5. 生成整张封面（chromebot，默认 doubao）
+### 5. 生成整张封面（mmx，优先）
 
-- 用 `chromebot image --engine doubao --prompt "..." --out public/covers --name <slug>` 生成；失败重试一次。
+- 默认使用 `MiniMax-H3-Image`，直接用生成参数输出站点需要的尺寸和格式：
+
+  ```bash
+  mmx image generate \
+    --model MiniMax-H3-Image \
+    --prompt "$(cat prompts/cover-<slug>.md)" \
+    --size 2560x1440 \
+    --output-format jpg \
+    --output-compression 90 \
+    --out public/covers/<slug>.jpg \
+    --non-interactive --quiet
+  ```
+
+- 失败或超时先重试一次；不要因一次失败擅自改用其他绘图后端。
 - 若目视或 OCR 发现文字错误：写新的提示词文件（如 `cover-<slug>-v2.md`）、
   输出到新路径重新生成；**禁止**在位图上叠字或覆盖修正。
 
@@ -123,7 +131,8 @@ description: 为 The AI News 文章直接生成整张封面图：用chromebot出
 
 ### 7. 接入站点
 
-- 转出 `public/covers/<slug>.jpg`（2560×1440，JPEG quality 90）。
+- 确认 `public/covers/<slug>.jpg` 为 2560×1440、JPEG quality 90；只有尺寸或
+  格式不符时才做裁切/缩放/转格式。
 - 在文章 frontmatter 增加/更新 `image` 与 `imageAlt`。
 - 在站点仓库内跑 `pnpm build` 验证，按 AGENTS.md 提交推送。
 

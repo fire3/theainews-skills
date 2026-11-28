@@ -49,6 +49,8 @@ npx -y github:fire3/theainews-skills install theainews-cover-image --dest ~/.cod
 
 ## theainews-cover-image 前置依赖
 
+- `mmx` CLI（`npm install -g mmx-cli`），并已完成认证（`mmx auth status`）
+- RapidOCR（`rapidocr-onnxruntime`）与 `opencv-python-headless`，用于校验图内文字
 
 ## 新增 skill
 
